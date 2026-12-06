@@ -17,6 +17,11 @@ if (shot !== 'start') {
     s.parts.ANKLE = 74;
 } if (shot === 'storm')
     s.rain = true;
-if (shot === 'end')
+if (shot === 'end') {
     s.state = 'results';
+    // The staged full-time board must agree with the career ledger it shows.
+    s.career.goals = s.score[0];
+    s.career.credits += 800;
+    s.career.medals = [s.career.medals[0] || 'Debut 1'];
+}
 }
