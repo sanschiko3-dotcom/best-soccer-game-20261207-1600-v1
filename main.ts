@@ -1,10 +1,10 @@
-// Sky Courier — Ring Runner: entrypoint for the make.fun best flight game
-// bounty (Node 22, standard library only). The game is plain static files
-// under game/ (game/index.html opens in a desktop browser and plays offline),
-// with 3 or 4 screenshots under screenshots/. This program hands it in: it
+// STRIKER'S LEDGER: soccer campaign entrypoint for the make.fun bounty,
+// with 6 leagues, 18 matches and 3 strikers (Node 22, standard library only).
+// The game is plain static files under game/ and plays offline in a browser,
+// with 4 staged screenshots under screenshots/. This program hands it in: it
 // copies game/ and screenshots/ from beside this file to /output and writes
-// /output/dossier.json, the summary the judge reads, with the vendored
-// make.fun library. Outside the grader's container, MAKEFUN_OUTPUT_DIR
+// /output/dossier.json, the deterministic summary the judge reads, via
+// vendor/makefun-game.ts. Outside the grader's container, MAKEFUN_OUTPUT_DIR
 // stands in for /output:
 //
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
@@ -14,7 +14,7 @@
 // every path below is resolved from this file's own location, never from
 // the working directory, and nothing here reads the clock or the network.
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -29,6 +29,16 @@ if (!existsSync(join(here, 'game', 'index.html')))
   throw new Error('main.ts: game/index.html is missing from the checkout');
 if (!existsSync(join(here, 'screenshots')))
   throw new Error('main.ts: screenshots/ is missing from the checkout');
+
+// Validate the complete staged set before creating or copying any output.
+const shots = JSON.parse(readFileSync(join(here, 'shots.json'), 'utf8'));
+for (const shot of shots) {
+  const screenshotPath = join(here, 'screenshots', shot.name);
+  if (!existsSync(screenshotPath))
+    throw new Error(`main.ts: screenshot file is missing: ${shot.name}`);
+  if (statSync(screenshotPath).size > 262144)
+    throw new Error(`main.ts: screenshot file exceeds 262144 bytes: ${shot.name}`);
+}
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
