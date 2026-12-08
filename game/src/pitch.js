@@ -1,71 +1,84 @@
-// pitch: game logic and presentation.
-
-// Public behavior for this module.
-export function team() { return Array.from({ length: 11 }, (_, i) => ({ x: i < 5 ? 220 + (i % 3) * 90 : 590 + (i % 3) * 60, y: 135 + (i % 4) * 65, side: i < 5 ? 0 : 1 }));
+const bounded = (value, low, high) => Math.min(high, Math.max(low, value));
+const separation = (first, second) => Math.hypot(first.x - second.x, first.y - second.y);
+export function team() {
+  return Array.from({ length: 11 }, (_, number) => {
+    const home = number < 5;
+    return {
+      x: (home ? 220 : 590) + number % 3 * (home ? 90 : 60),
+      y: 135 + number % 4 * 65,
+      side: home ? 0 : 1
+    };
+  });
 }
-
-// Public behavior for this module.
-export function kick(s, pass = false) { const p = s.players[0], b = s.ball;
-if (Math.hypot(p.x - b.x, p.y - b.y) > 40)
-    return;
-s.shots += !pass;
-s.target += !pass;
-b.vx = pass ? 190 : s.striker.power * (.6 + s.parts.HEAD / 250);
-b.vy = pass ? (240 - b.y) * 2 : (240 - b.y) * 2 + (s.rng() - .5) * (100 - s.parts.MORALE);
-s.log.unshift(pass ? 'Bram: Keep the ball moving.' : 'Dara: A strike towards the far corner!');
+export function kick(model, passing = false) {
+  const orb = model.ball;
+  if (separation(model.players[0], orb) > 40) return;
+  if (!passing) {
+    model.shots += 1;
+    model.target += 1;
+  }
+  orb.vx = passing ? 190 : model.striker.power * (0.6 + model.parts.HEAD / 250);
+  orb.vy = (240 - orb.y) * 2;
+  if (!passing) orb.vy += (model.rng() - 0.5) * (100 - model.parts.MORALE);
+  model.log.unshift(passing ? 'Bram: Keep the ball moving.' : 'Dara: A strike towards the far corner!');
 }
-
-// Public behavior for this module.
-export function physics(s, dt, dx, dy, sprint) {
-    const p = s.players[0], b = s.ball;
-    const speed = s.striker.speed * (.5 + s.parts.ANKLE / 200) * (sprint && s.stamina > 0 ? 1.5 : 1);
-    p.x = Math.max(180, Math.min(900, p.x + dx * speed * dt * s.parts.HAMSTRING / 100));
-    p.y = Math.max(100, Math.min(380, p.y + dy * speed * dt));
-    s.stamina = Math.max(0, Math.min(100, s.stamina + dt * (sprint ? -12 * (2 - s.parts.LUNGS / 100) : 7)));
-    for (let i = 1;
-i < s.players.length;
-i++) {
-        const a = s.players[i], attack = a.side === 1;
-        const tx = attack ? b.x : p.x - 70 + (i % 2) * 120, ty = attack ? b.y : 110 + i * 60;
-        a.x += (tx - a.x) * dt * (attack ? .38 : .7);
-        a.y += (ty - a.y) * dt * .6;
-        if (attack && Math.hypot(a.x - b.x, a.y - b.y) < 17) {
-            b.vx = -190;
-            b.vy = (240 - b.y) * 1.6;
-            if (s.rng() < .015) {
-                s.parts.ANKLE = Math.max(20, s.parts.ANKLE - 8);
-                s.log.unshift('Dara: Late tackle! Free kick awarded.');
-            }
-        }
+function moveCaptain(model, seconds, horizontal, vertical, running) {
+  const captain = model.players[0];
+  const health = model.parts;
+  const pace = model.striker.speed * (0.5 + health.ANKLE / 200) * (running && model.stamina > 0 ? 1.5 : 1);
+  captain.x = bounded(captain.x + horizontal * pace * seconds * health.HAMSTRING / 100, 180, 900);
+  captain.y = bounded(captain.y + vertical * pace * seconds, 100, 380);
+  const recovery = running ? -12 * (2 - health.LUNGS / 100) : 7;
+  model.stamina = bounded(model.stamina + seconds * recovery, 0, 100);
+}
+function chaseBall(model, seconds) {
+  const orb = model.ball, captain = model.players[0];
+  model.players.slice(1).forEach((runner, offset) => {
+    const number = offset + 1, opponent = runner.side === 1;
+    const aimX = opponent ? orb.x : captain.x - 70 + number % 2 * 120;
+    const aimY = opponent ? orb.y : 110 + number * 60;
+    runner.x += (aimX - runner.x) * seconds * (opponent ? 0.38 : 0.7);
+    runner.y += (aimY - runner.y) * seconds * 0.6;
+    if (!opponent || separation(runner, orb) >= 17) return;
+    orb.vx = -190;
+    orb.vy = (240 - orb.y) * 1.6;
+    if (model.rng() >= 0.015) return;
+    model.parts.ANKLE = Math.max(20, model.parts.ANKLE - 8);
+    model.log.unshift('Dara: Late tackle! Free kick awarded.');
+  });
+}
+function resolveTouchline(model) {
+  const orb = model.ball;
+  if (orb.y < 102 || orb.y > 378) {
+    orb.vy = -orb.vy;
+    orb.y = bounded(orb.y, 102, 378);
+  }
+  if (orb.x <= 905 && orb.x >= 178) return;
+  if (orb.y > 200 && orb.y < 280) {
+    const conceded = orb.x < 178;
+    model.score[conceded ? 1 : 0] += 1;
+    model.banner = conceded ? 'CONCEDED' : 'GOAL! +500';
+    if (!conceded) {
+      model.career.goals += 1;
+      model.career.credits += 500;
     }
-    if (Math.hypot(p.x - b.x, p.y - b.y) < 25 && Math.abs(b.vx) < 100) {
-        b.x = p.x + 16;
-        b.y = p.y;
-        s.possession += dt;
-    }
-    b.x += b.vx * dt;
-    b.y += b.vy * dt;
-    b.vx *= Math.pow(.7, dt);
-    b.vy *= Math.pow(.7, dt);
-    if (b.y < 102 || b.y > 378) {
-        b.vy *= -1;
-        b.y = Math.max(102, Math.min(378, b.y));
-    }
-    if (b.x > 905 || b.x < 178) {
-        if (b.y > 200 && b.y < 280) {
-            const own = b.x < 178;
-            s.score[own ? 1 : 0]++;
-            s.banner = own ? 'CONCEDED' : 'GOAL! +500';
-            if (!own) {
-                s.career.goals++;
-                s.career.credits += 500;
-            }
-            s.log.unshift('Dara: ' + s.banner);
-        }
-        b.x = 540;
-        b.y = 240;
-        b.vx = 0;
-        b.vy = 0;
-        p.x = 490;
-    }
+    model.log.unshift(`Dara: ${model.banner}`);
+  }
+  Object.assign(orb, { x: 540, y: 240, vx: 0, vy: 0 });
+  model.players[0].x = 490;
+}
+export function physics(model, seconds, horizontal, vertical, running) {
+  moveCaptain(model, seconds, horizontal, vertical, running);
+  chaseBall(model, seconds);
+  const orb = model.ball, captain = model.players[0];
+  if (separation(captain, orb) < 25 && Math.abs(orb.vx) < 100) {
+    Object.assign(orb, { x: captain.x + 16, y: captain.y });
+    model.possession += seconds;
+  }
+  orb.x += orb.vx * seconds;
+  orb.y += orb.vy * seconds;
+  const drag = 0.7 ** seconds;
+  orb.vx *= drag;
+  orb.vy *= drag;
+  resolveTouchline(model);
 }

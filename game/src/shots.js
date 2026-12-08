@@ -1,27 +1,23 @@
-// shots: game logic and presentation.
-
-// Public behavior for this module.
-export function stage(s, shot) { if (!shot)
-    return;
-s.auto = true;
-s.state = shot === 'start' ? 'squad' : 'match';
-if (shot !== 'start') {
-    s.minute = shot === 'end' ? 90 : 64;
-    s.score = [2, 1];
-    s.shots = 7;
-    s.target = 5;
-    s.possession = 70;
-    s.log = ['Dara: Rain sweeps across the derby.', 'Bram: Their keeper is off his line.', 'Dara: A brace! The Golden Boot is within reach.'];
-    s.players[0].x = 730;
-    s.ball.x = 750;
-    s.parts.ANKLE = 74;
-} if (shot === 'storm')
-    s.rain = true;
-if (shot === 'end') {
-    s.state = 'results';
-    // The staged full-time board must agree with the career ledger it shows.
-    s.career.goals = s.score[0];
-    s.career.credits += 800;
-    s.career.medals = [s.career.medals[0] || 'Debut 1'];
-}
+export function stage(model, label) {
+  if (!label) return;
+  Object.assign(model, { auto: true, state: label === 'start' ? 'squad' : 'match' });
+  if (label === 'start') return;
+  Object.assign(model, {
+    minute: label === 'end' ? 90 : 64,
+    score: [2, 1], shots: 7, target: 5, possession: 70,
+    log: [
+      'Dara: Rain sweeps across the derby.',
+      'Bram: Their keeper is off his line.',
+      'Dara: A brace! The Golden Boot is within reach.'
+    ]
+  });
+  Object.assign(model.players[0], { x: 730 });
+  Object.assign(model.ball, { x: 750 });
+  Object.assign(model.parts, { ANKLE: 74 });
+  if (label === 'storm') model.rain = true;
+  if (label !== 'end') return;
+  model.state = 'results';
+  model.career.goals = model.score[0];
+  model.career.credits = model.career.credits + 800;
+  model.career.medals = [model.career.medals[0] || 'Debut 1'];
 }
